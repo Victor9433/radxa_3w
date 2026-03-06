@@ -1,0 +1,76 @@
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+
+/ {
+    metadata {
+        title = "Enable MAX97357A on I2S3-M0 + INMP441";
+        compatible = "radxa,zero3";
+        category = "audio";
+        description = "Enable MAX98357A playback + INMP441 capture on I2S3-M0";
+        exclusive = "GPIO3_A7", "GPIO3_A3", "GPIO3_A4", "GPIO3_A5", "GPIO3_A6", "i2s3_2ch";
+    };
+};
+
+&{/} {
+    /* Playback codec (MAX98357A) */
+    max98357a_codec: max98357a {
+        #sound-dai-cells = <0>;
+        compatible = "maxim,max98357a";
+        sdmode-gpios = <&gpio3 RK_PA7 GPIO_ACTIVE_HIGH>;
+        sdmode-delay = <5>;
+        status = "okay";
+    };
+
+    /* Dummy codec endpoint used for mic capture (INMP441 is "codec-less") */
+    dummy_codec: dummy-codec {
+        #sound-dai-cells = <0>;
+        compatible = "rockchip,dummy-codec";
+        status = "okay";
+    };
+
+    /* One sound card with two links:
+       link0 = playback to MAX98357A
+       link1 = capture from INMP441 (via I2S RX into the SoC) */
+    sound_ext_card: sound-ext-card {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        status = "okay";
+        compatible = "simple-audio-card";
+        simple-audio-card,format = "i2s";
+        simple-audio-card,mclk-fs = <256>;
+        simple-audio-card,name = "snd_i2s3_max98357a_inmp441";
+
+        /* Playback */
+        simple-audio-card,dai-link@0 {
+            reg = <0>;
+            format = "i2s";
+            cpu {
+                sound-dai = <&i2s3_2ch>;
+            };
+            codec {
+                sound-dai = <&max98357a_codec>;
+            };
+        };
+
+        /* Capture (INMP441 data comes in on SDI) */
+        simple-audio-card,dai-link@1 {
+            reg = <1>;
+            format = "i2s";
+            cpu {
+                sound-dai = <&i2s3_2ch>;
+            };
+            codec {
+                sound-dai = <&dummy_codec>;
+            };
+        };
+    };
+};
+
+&i2s3_2ch {
+    /* Enable both RX (sdi) and TX (sdo) pins on I2S3-M0 */
+    pinctrl-0 = <&i2s3m0_lrck &i2s3m0_sclk &i2s3m0_sdi &i2s3m0_sdo>;
+    status = "okay";
+};
